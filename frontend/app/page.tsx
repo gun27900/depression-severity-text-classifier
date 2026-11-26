@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-type NavPage = "Analyze" | "Model Insights" | "How It Works" | "About Project";
+type NavPage = "Analyze" | "Model Insights" | "How It Works";
 type Feature = { feature: string; tfidf: number; coefficient: number; contribution: number };
 type ScoreItem = { label: string; display_label: string; score: number };
 type PredictResult = {
@@ -46,11 +46,11 @@ const distribution = [
 ];
 
 const modelComparison = [
-  { name: "TF-IDF Bigram + Balanced LR", macroF1: 45.60 },
-  { name: "BoW + Balanced LR", macroF1: 42.27 },
-  { name: "BoW Bigram + Balanced LR", macroF1: 41.34 },
-  { name: "BoW + Logistic Regression", macroF1: 39.73 },
-  { name: "Dummy majority", macroF1: 21.05 },
+  { name: "Dummy Majority (Baseline)", accuracy: 72.70, macroF1: 21.05 },
+  { name: "BoW + Logistic Regression", accuracy: 69.73, macroF1: 39.73 },
+  { name: "BoW + Balanced LR", accuracy: 67.19, macroF1: 42.27 },
+  { name: "BoW Bigram + Balanced LR", accuracy: 71.99, macroF1: 41.34 },
+  { name: "TF-IDF Bigram + Balanced LR", accuracy: 70.58, macroF1: 45.60 },
 ];
 
 function pct(value: number) {
@@ -130,7 +130,7 @@ export default function Home() {
         </div>
 
         <nav className="side-nav" aria-label="Main navigation">
-          {(["Analyze", "Model Insights", "How It Works", "About Project"] as NavPage[]).map((item) => (
+          {(["Analyze", "Model Insights", "How It Works"] as NavPage[]).map((item) => (
             <button
               className={page === item ? "nav-item active" : "nav-item"}
               key={item}
@@ -280,7 +280,6 @@ export default function Home() {
 
         {page === "Model Insights" && <ModelInsights />}
         {page === "How It Works" && <HowItWorks />}
-        {page === "About Project" && <AboutProject />}
 
         <footer>Educational NLP portfolio project • Next.js + FastAPI • Model output is not a medical diagnosis</footer>
       </section>
@@ -320,17 +319,27 @@ function FeatureList({ items, positive }: { items: Feature[]; positive: boolean 
 
 function ModelInsights() {
   const maxDistribution = Math.max(...distribution.map((item) => item.count));
-  const maxF1 = Math.max(...modelComparison.map((item) => item.macroF1));
+
   return (
     <>
-      <Hero kicker="Evaluation & evidence" title="Model Insights" description="Explore the evidence behind the deployed model — dataset balance, model selection, cross-validation and holdout performance." />
+      <Hero
+        kicker="Evaluation & evidence"
+        title="Model Insights"
+        description="Key evidence behind the deployed model: dataset distribution, model comparison and holdout performance."
+      />
+
       <div className="kpi-grid four">
-        <KpiCard label="Clean records" value="3,534" note="After missing-value and duplicate cleanup" />
-        <KpiCard label="5-Fold CV Macro F1" value="44.24%" note="Primary model-selection metric" />
-        <KpiCard label="Holdout Accuracy" value="70.58%" note="Final test size: 707 records" />
-        <KpiCard label="Holdout Macro F1" value="45.60%" note="Equal weight across classes" />
+        <KpiCard label="Clean records" value="3,534" note="After data cleaning and duplicate removal" />
+        <KpiCard label="Minimal share" value="72.67%" note="Largest class in the cleaned dataset" />
+        <KpiCard label="Holdout Accuracy" value="70.58%" note="Final holdout test" />
+        <KpiCard label="Holdout Macro F1" value="45.60%" note="Primary comparison metric" />
       </div>
-      <div className="info-box"><b>Why Macro F1?</b> Minimal represents about 73% of the cleaned data, so Accuracy alone can overstate performance for a model that favors the majority class.</div>
+
+      <div className="info-box">
+        <b>Why report both Accuracy and Macro F1?</b> Accuracy shows the overall proportion of correct predictions,
+        while Macro F1 gives equal importance to all four classes. The Dummy baseline reaches 72.70% Accuracy
+        by predicting the dominant class, but only 21.05% Macro F1.
+      </div>
 
       <div className="two-column insights-top">
         <section className="panel-card">
@@ -338,53 +347,94 @@ function ModelInsights() {
           <div className="bar-list">
             {distribution.map((item) => (
               <div className="bar-row" key={item.label}>
-                <div className="bar-meta"><b>{item.label}</b><span>{item.count.toLocaleString()} • {item.share.toFixed(2)}%</span></div>
-                <div className="bar-track"><div className="bar-fill" style={{ width: `${(item.count / maxDistribution) * 100}%` }} /></div>
+                <div className="bar-meta">
+                  <b>{item.label}</b>
+                  <span>{item.count.toLocaleString()} • {item.share.toFixed(2)}%</span>
+                </div>
+                <div className="bar-track">
+                  <div className="bar-fill" style={{ width: `${(item.count / maxDistribution) * 100}%` }} />
+                </div>
               </div>
             ))}
           </div>
         </section>
+
         <section className="panel-card">
-          <h2>Evaluation strategy</h2>
-          <Step num="01" title="Development split">Use the development portion for comparison and 5-fold stratified cross-validation.</Step>
-          <Step num="02" title="Model selection">Select the method by mean Macro F1 instead of Accuracy alone.</Step>
-          <Step num="03" title="Holdout test">Report final performance on the held-out test split.</Step>
+          <h2>Selected method</h2>
+          <p><b>TF-IDF (Unigram + Bigram)</b><br />Balanced Logistic Regression</p>
+          <p>
+            This method produced the highest Macro F1 among the five compared approaches while remaining
+            lightweight and directly explainable through Logistic Regression coefficients.
+          </p>
+          <div className="info-box compact">
+            Additional validation: 5-Fold Stratified CV Macro F1 ≈ 44.24%.
+          </div>
         </section>
       </div>
 
       <section className="panel-card section-card">
         <h2>Model comparison</h2>
-        <div className="bar-list">
-          {modelComparison.map((item) => (
-            <div className="bar-row" key={item.name}>
-              <div className="bar-meta"><b>{item.name}</b><span>{item.macroF1.toFixed(2)}% Macro F1</span></div>
-              <div className="bar-track"><div className="bar-fill" style={{ width: `${(item.macroF1 / maxF1) * 100}%` }} /></div>
-            </div>
-          ))}
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: "left", padding: "12px 10px" }}>Method</th>
+                <th style={{ textAlign: "right", padding: "12px 10px" }}>Accuracy</th>
+                <th style={{ textAlign: "right", padding: "12px 10px" }}>Macro F1</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modelComparison.map((item) => {
+                const selected = item.name === "TF-IDF Bigram + Balanced LR";
+                return (
+                  <tr key={item.name} style={selected ? { fontWeight: 700 } : undefined}>
+                    <td style={{ padding: "12px 10px", borderTop: "1px solid rgba(15, 23, 42, 0.12)" }}>
+                      {item.name}{selected ? "  ← Selected" : ""}
+                    </td>
+                    <td style={{ textAlign: "right", padding: "12px 10px", borderTop: "1px solid rgba(15, 23, 42, 0.12)" }}>
+                      {item.accuracy.toFixed(2)}%
+                    </td>
+                    <td style={{ textAlign: "right", padding: "12px 10px", borderTop: "1px solid rgba(15, 23, 42, 0.12)" }}>
+                      {item.macroF1.toFixed(2)}%
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-        <div className="info-box compact">The dummy baseline achieves high Accuracy by predicting the dominant class, but its Macro F1 is very low. This is why Accuracy alone is not enough for this dataset.</div>
+        <div className="info-box compact">
+          Accuracy is still reported, but Macro F1 is used as the main comparison metric because the project
+          evaluates performance across all four classes, not only overall correctness.
+        </div>
       </section>
 
       <div className="two-column confusion-wrap">
         <section className="panel-card">
           <h2>Holdout confusion matrix</h2>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="confusion-image" src="/confusion-matrix.png" alt="Normalized holdout confusion matrix" />
+          <img
+            className="confusion-image"
+            src="/confusion-matrix.png"
+            alt="Normalized holdout confusion matrix"
+          />
         </section>
+
         <section className="panel-stack">
           <div className="panel-card">
             <h3>What the matrix tells us</h3>
-            <p>Minimal is separated most reliably. Mild remains the hardest class, while Moderate and Severe still show confusion with Minimal.</p>
+            <p>
+              Minimal is separated most reliably. Mild remains the hardest class, while Moderate and Severe
+              still show confusion with Minimal.
+            </p>
           </div>
+
           <div className="panel-card">
-            <h3>Selected model</h3>
-            <p><b>TF-IDF (Unigram + Bigram)</b><br />Balanced Logistic Regression</p>
-            <p>Selected because it provided the strongest Macro F1 among the compared methods while remaining directly explainable through linear coefficients.</p>
-          </div>
-          <div className="panel-card">
-            <h3>Behavioral sanity test</h3>
-            <div className="mini-kpis"><b>30</b><span>handcrafted texts</span><b>90%</b><span>marked uncertain</span></div>
-            <p className="small-note">This test checks behavior only. It is not Accuracy or clinical validation because the handcrafted examples do not have expert ground truth.</p>
+            <h3>Known model limitations</h3>
+            <p>
+              The dataset contains about 3,500 cleaned records, the class distribution is uneven, and TF-IDF
+              has limited ability to understand deeper context such as sarcasm or complex language.
+            </p>
           </div>
         </section>
       </div>
@@ -392,47 +442,82 @@ function ModelInsights() {
   );
 }
 
-function Step({ num, title, children }: { num: string; title: string; children: React.ReactNode }) {
-  return <div className="step"><span>{num}</span><div><b>{title}</b><p>{children}</p></div></div>;
-}
-
 function HowItWorks() {
   const pipeline = [
-    ["01", "Text input", "The user submits English text only when pressing Analyze."],
-    ["02", "TF-IDF features", "Unigrams and bigrams are transformed into a sparse numerical vector."],
-    ["03", "Balanced classifier", "Balanced Logistic Regression computes a score for each of the four dataset labels."],
-    ["04", "Class scores", "Scores are compared within the model to rank Minimal, Mild, Moderate and Severe."],
-    ["05", "Clarity check", "Top score and top-two margin are checked before presenting the result as clear."],
-    ["06", "Explanation", "TF-IDF values are combined with learned coefficients to show local feature contribution."],
+    ["01", "Text input", "The user submits English text from the Analyze page."],
+    ["02", "TfidfVectorizer", "The text is tokenized into unigrams and bigrams, then transformed into TF-IDF numerical features."],
+    ["03", "Balanced Logistic Regression", "The trained classifier calculates a score for Minimal, Mild, Moderate and Severe."],
+    ["04", "Result", "The highest-scoring class is shown together with all four class scores."],
+    ["05", "Explanation", "The interface can also show prediction clarity and which active text features influenced the selected class score."],
   ];
+
   return (
     <>
-      <Hero kicker="System design" title="How It Works" description="What happens after a user submits English text — from numerical features to class scores, uncertainty and explainability." />
+      <Hero
+        kicker="System design"
+        title="How It Works"
+        description="A concise view of the prediction flow and the technologies used in the deployed application."
+      />
+
       <h2>Prediction pipeline</h2>
       <div className="process-grid">
-        {pipeline.map(([num, title, text]) => <div className="process-card" key={num}><span>{num}</span><h3>{title}</h3><p>{text}</p></div>)}
+        {pipeline.map(([num, title, text]) => (
+          <div className="process-card" key={num}>
+            <span>{num}</span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        ))}
       </div>
-      <h2>Why this model?</h2>
+
+      <h2>Web architecture</h2>
       <div className="three-column">
-        <InfoCard kicker="TF-IDF" title="Strong classical NLP baseline">Suitable for sparse text features and interpretable word/phrase weighting.</InfoCard>
-        <InfoCard kicker="Balanced LR" title="Handles class imbalance">`class_weight="balanced"` gives minority classes more training importance without generating synthetic samples.</InfoCard>
-        <InfoCard kicker="Explainability" title="Coefficients can be inspected">The linear model lets us inspect how active text features influence a class score.</InfoCard>
+        <InfoCard kicker="Frontend" title="Next.js + TypeScript">
+          Receives user input and displays the prediction result.
+        </InfoCard>
+        <InfoCard kicker="Backend" title="FastAPI + Python">
+          Receives the request, loads the trained model and returns prediction data through the API.
+        </InfoCard>
+        <InfoCard kicker="Machine Learning" title="scikit-learn">
+          Runs the saved TF-IDF + Balanced Logistic Regression pipeline.
+        </InfoCard>
       </div>
-      <h2>Prediction clarity</h2>
-      <div className="code-box">
-        <div><b>Uncertain</b><span>top score &lt; 50% OR top-two margin &lt; 10%</span></div>
-        <div><b>Relatively clear</b><span>passes the minimum uncertainty rule</span></div>
-        <div><b>Clearer prediction</b><span>top score ≥ 65% AND top-two margin ≥ 15%</span></div>
+
+      <div className="info-box">
+        The model is not trained again when Analyze is pressed. After model selection, the deployment pipeline
+        was trained with all 3,534 cleaned records and saved for inference.
       </div>
-      <div className="info-box">These clarity thresholds are demo rules for describing score separation. They are not clinical thresholds and have not been calibrated for medical use.</div>
-      <h2>Explainability calculation</h2>
-      <div className="formula">Feature contribution<sub>j,c</sub> = TF-IDF<sub>j</sub> × β<sub>j,c</sub></div>
-      <p className="section-copy">A positive contribution raises the linear score of that class; a negative contribution lowers it. This explains model mechanics, not medical meaning.</p>
-      <h2>What the system does not do</h2>
-      <div className="three-column">
-        <InfoCard kicker="Boundary" title="No diagnosis">The application does not determine whether a person has depression.</InfoCard>
-        <InfoCard kicker="Boundary" title="No clinical risk score">Percentages are model class scores, not clinical probabilities.</InfoCard>
-        <InfoCard kicker="Boundary" title="No hidden LLM">The prediction comes from the trained TF-IDF + Logistic Regression pipeline.</InfoCard>
+
+      <h2>About this project</h2>
+      <div className="two-column about-tech">
+        <section className="panel-card">
+          <h3>Project profile</h3>
+          <p><b>The Use of Artificial Intelligence for Classifying Depression Severity Levels from Text</b></p>
+          <p>
+            An end-to-end Computer Science project covering data preparation, text representation,
+            model comparison, evaluation, API integration and full-stack deployment.
+          </p>
+          <div className="chips">
+            <Chip>Python</Chip>
+            <Chip>scikit-learn</Chip>
+            <Chip>FastAPI</Chip>
+            <Chip>Next.js</Chip>
+            <Chip>TypeScript</Chip>
+            <Chip>Vercel</Chip>
+          </div>
+        </section>
+
+        <section className="panel-card">
+          <h3>Responsible-use boundary</h3>
+          <p>
+            The application classifies English text into four labels from the dataset. It is an educational
+            NLP / Machine Learning prototype and is not a medical diagnostic tool.
+          </p>
+          <p>
+            Model scores compare classes inside the trained classifier and should not be interpreted as
+            probabilities of illness.
+          </p>
+        </section>
       </div>
     </>
   );
@@ -440,51 +525,4 @@ function HowItWorks() {
 
 function InfoCard({ kicker, title, children }: { kicker: string; title: string; children: React.ReactNode }) {
   return <div className="info-card"><span>{kicker}</span><h3>{title}</h3><p>{children}</p></div>;
-}
-
-function AboutProject() {
-  return (
-    <>
-      <Hero kicker="Project profile" title="About the Project" description="An end-to-end NLP portfolio project covering data preparation, model comparison, evaluation, explainability and full-stack deployment." />
-      <section className="panel-card section-card">
-        <h2>Project overview</h2>
-        <p><b>The Use of Artificial Intelligence for Classifying Depression Severity Levels from Text</b></p>
-        <p>This system receives English text and classifies it into four labels from the Reddit Depression Dataset: Minimal, Mild, Moderate and Severe. The portfolio version focuses on a complete ML workflow and transparent model explanation.</p>
-      </section>
-      <h2>What this project demonstrates</h2>
-      <div className="four-column">
-        <InfoCard kicker="Data" title="Preparation">Duplicate cleanup, class analysis and reproducible training data preparation.</InfoCard>
-        <InfoCard kicker="ML" title="Model selection">Baseline creation, method comparison and Macro-F1-based selection.</InfoCard>
-        <InfoCard kicker="Eval" title="Evaluation">5-fold CV, holdout testing, confusion matrix and error analysis.</InfoCard>
-        <InfoCard kicker="Deploy" title="Full-stack app">Next.js frontend, FastAPI inference API, uncertainty and feature contribution.</InfoCard>
-      </div>
-      <div className="two-column about-tech">
-        <section className="panel-card">
-          <h2>Technical profile</h2>
-          <div className="chips"><Chip>Python</Chip><Chip>scikit-learn</Chip><Chip>FastAPI</Chip><Chip>Next.js</Chip><Chip>TypeScript</Chip><Chip>Vercel</Chip></div>
-          <ul className="plain-list">
-            <li><b>Method:</b> TF-IDF Bigram + Balanced Logistic Regression</li>
-            <li><b>Training records:</b> 3,534</li>
-            <li><b>Vocabulary size:</b> 36,151 features</li>
-            <li><b>Language:</b> English</li>
-          </ul>
-        </section>
-        <section className="panel-card">
-          <h2>Evaluation highlights</h2>
-          <ul className="plain-list">
-            <li><b>5-Fold CV Macro F1:</b> 44.24%</li>
-            <li><b>Holdout Accuracy:</b> 70.58%</li>
-            <li><b>Holdout Macro F1:</b> 45.60%</li>
-            <li><b>Selection metric:</b> Macro F1</li>
-          </ul>
-        </section>
-      </div>
-      <h2>Known limitations</h2>
-      <div className="two-column">
-        <InfoCard kicker="Model" title="Data & model limitations">The dataset is imbalanced, Mild is difficult, and TF-IDF cannot deeply understand negation, sarcasm or out-of-domain context.</InfoCard>
-        <InfoCard kicker="Responsible use" title="Educational boundary">This portfolio prototype is not a diagnosis, clinical probability, medical recommendation or emergency detection system.</InfoCard>
-      </div>
-      <div className="success-box">Portfolio v3.0 • Next.js frontend • FastAPI backend • Explainability enabled • Vercel-ready architecture</div>
-    </>
-  );
 }
